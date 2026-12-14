@@ -28,7 +28,7 @@ struct ExpertCursor {
         while (pool_block_idx >= pool_block_end) {
             const uint32_t next_expert = local_expert_idx + 1u;
             // Zero means pending when checking metadata; real M-blocks always have valid rows.
-            if (check_metadata and (next_expert >= kNumLocalExperts or asc_load_dev(kWorkspace.progress.metadata_ready.get_ptr(buffer, next_expert % kNumAICores)) == 0))
+            if (check_metadata and (next_expert >= kNumLocalExperts or asc_load_dev(kWorkspace.progress.metadata_ready.get_ptr(buffer, next_expert % kWorkspace.config.num_ai_cores)) == 0))
                 return 0;
             if (check_metadata)
                 asc_sync_data_barrier(DSB_DDR);
@@ -71,8 +71,8 @@ __aicore__ inline uint32_t take_linear_task(uint32_t num_shared_tokens, uint32_t
         num_shared_m_blocks * num_local_n_blocks[3]};
     const auto& [num_l1_tasks, num_l2_tasks, num_shared_l1_tasks, num_shared_l2_tasks] = num_tasks;
     auto& [l1_base, l2_base, shared_l1_base, shared_l2_base] = state.task_base;
-    const uint32_t domain_idx = core_idx / kNumAICoresPerDomain;
-    const uint32_t local_core_idx = core_idx % kNumAICoresPerDomain;
+    const uint32_t domain_idx = core_idx / kWorkspace.config.num_ai_cores_per_domain;
+    const uint32_t local_core_idx = core_idx % kWorkspace.config.num_ai_cores_per_domain;
 
     while (true) {
         BlockPhase phase;
@@ -88,9 +88,9 @@ __aicore__ inline uint32_t take_linear_task(uint32_t num_shared_tokens, uint32_t
             // Prepare the next Linear2 wave with Linear1 lookahead
             bool is_linear1 = l2_base >= num_l2_tasks;
             if (not is_linear1 and l1_base < num_l1_tasks) {
-                const uint32_t required_linear1_task_end = ceil_div(min(l2_base + kNumAICoresPerDomain, num_l2_tasks),
+                const uint32_t required_linear1_task_end = ceil_div(min(l2_base + kWorkspace.config.num_ai_cores_per_domain, num_l2_tasks),
                     num_local_n_blocks[1]) * num_local_n_blocks[0];
-                is_linear1 = l1_base < required_linear1_task_end + (kLowLatency ? 2 * num_local_n_blocks[0] : kNumAICoresPerDomain);
+                is_linear1 = l1_base < required_linear1_task_end + (kLowLatency ? 2 * num_local_n_blocks[0] : kWorkspace.config.num_ai_cores_per_domain);
             }
             phase = is_linear1 ? BlockPhase::kLinear1 : BlockPhase::kLinear2;
         }
@@ -99,8 +99,8 @@ __aicore__ inline uint32_t take_linear_task(uint32_t num_shared_tokens, uint32_t
         const uint32_t phase_offsets[]{num_shared_l1_tasks, num_shared_l1_tasks + num_l1_tasks, 0, num_shared_l1_tasks + num_l1_tasks + num_l2_tasks};
         const uint32_t phase_idx = static_cast<uint32_t>(phase) - 1;
         const uint32_t local_task_idx = state.task_base[phase_idx] +
-            (local_core_idx + kNumAICoresPerDomain - phase_offsets[phase_idx] % kNumAICoresPerDomain) % kNumAICoresPerDomain;
-        state.task_base[phase_idx] += kNumAICoresPerDomain;
+            (local_core_idx + kWorkspace.config.num_ai_cores_per_domain - phase_offsets[phase_idx] % kWorkspace.config.num_ai_cores_per_domain) % kWorkspace.config.num_ai_cores_per_domain;
+        state.task_base[phase_idx] += kWorkspace.config.num_ai_cores_per_domain;
         if (local_task_idx < num_tasks[phase_idx]) {
             block_phase = phase;
             const uint32_t local_n = num_local_n_blocks[phase_idx];
