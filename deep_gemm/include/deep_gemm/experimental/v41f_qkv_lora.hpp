@@ -3,6 +3,7 @@
 #include <deep_gemm/common.hpp>
 
 namespace deep_gemm::experimental {
+inline constexpr uint32_t kNumAICores = 28;
 
 // Pack Phase 1 (AIC + AIV) and shared scalars into Line 0 (0..63B), Phase 2 AIC + AIV0 into Line 1, then AIV1.
 struct QKVLoRAArgs {

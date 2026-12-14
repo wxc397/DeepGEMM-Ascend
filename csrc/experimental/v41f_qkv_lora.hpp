@@ -21,7 +21,7 @@ static void v41f_qkv_lora(
     DJ_HOST_ASSERT(runtime->get_num_sms() == kNumAICores);
     const int64_t m = x.first.size(0), n = q_b_weight.first.size(0);
     DJ_HOST_ASSERT(m > 0 and m < 65536);
-    DJ_HOST_ASSERT(n == 32768 or n == 36864);
+    DJ_HOST_ASSERT(n >= 32768 and n <= 43008 and n % (28 * 128) == 0);
     DJ_HOST_ASSERT(q.sizes() == at::IntArrayRef({m, n}));
     for (const auto& t: {x.first, x.second, qkv_weight.first, qkv_weight.second, q_b_weight.first,
                          q_b_weight.second, q_norm_weight, kv_norm_weight, positions, cos_sin, slots, q, cache})
